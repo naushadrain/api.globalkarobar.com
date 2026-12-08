@@ -1,0 +1,27 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Google Cloud / Firebase credentials
+config/serviceAccountKey.json
+**/serviceAccountKey.json
+
+# Private keys
+*.pem
+*.key
+*.p12
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Logs
+logs/
+*.log
+
+# Operating system
+.DS_Store
+Thumbs.db
