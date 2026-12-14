@@ -4,13 +4,21 @@ import {
 } from "@aws-sdk/client-s3";
 import { v4 as uuidv4 } from "uuid";
 
-const fileServerUrl=process.env.FILE_SERVER_ENDPOINT || ""
-const fileServerAccessKey=process.env.ACCESS_KEY || ""
-const fileServerSecrets=process.env.SECRET_KEY || ""
-const fileServerBucket=process.env.BUCKET_NAME || ""
+// S3-compatible storage (Wasabi). WASABI_* take priority; FILE_SERVER_ENDPOINT
+// is the old MinIO setting, kept as a fallback.
+const fileServerUrl = (process.env.WASABI_ENDPOINT || process.env.FILE_SERVER_ENDPOINT || "").replace(/\/+$/, "");
+const fileServerRegion = process.env.WASABI_REGION || "us-east-1";
+const fileServerAccessKey = process.env.ACCESS_KEY || "";
+const fileServerSecrets = process.env.SECRET_KEY || "";
+const fileServerBucket = process.env.BUCKET_NAME || "";
+
+// Base of the URL saved in the database. Set FILE_PUBLIC_URL to serve files
+// from your own domain / CDN (e.g. https://files.globalkarobar.com) instead
+// of the raw Wasabi URL.
+const publicBaseUrl = (process.env.FILE_PUBLIC_URL || `${fileServerUrl}/${fileServerBucket}`).replace(/\/+$/, "");
 
 const s3 = new S3Client({
-  region: "us-east-1",
+  region: fileServerRegion,
   endpoint: fileServerUrl,
   forcePathStyle: true,
   credentials: {
@@ -29,11 +37,35 @@ const base64ToBuffer = (base64: string) => {
   return { buffer, mimeType };
 };
 
-const uploadBase64Image = async (base64: string) => {
+/**
+ * Returns the object key if `url` points to a file in the current bucket,
+ * otherwise null (e.g. old MinIO URLs, local /documents paths, empty).
+ */
+const knownPrefixes = Array.from(
+  new Set([`${publicBaseUrl}/`, `${fileServerUrl}/${fileServerBucket}/`])
+);
+
+const getKeyFromUrl = (url?: string | null): string | null => {
+  if (!url || typeof url !== "string") return null;
+  // Accept both the public URL (e.g. the API proxy) and the raw bucket URL.
+  const prefix = knownPrefixes.find((p) => url.startsWith(p));
+  if (!prefix) return null;
+  const key = url.slice(prefix.length).split(/[?#]/)[0];
+  return key || null;
+};
+
+/**
+ * Uploads a base64 image. If `existingUrl` is a file in the current bucket,
+ * the new image overwrites that same file (same path) instead of creating a
+ * new one. A `?v=` timestamp is added to the returned URL so apps and CDNs
+ * don't keep showing the cached old image.
+ */
+const uploadBase64Image = async (base64: string, existingUrl?: string | null) => {
   const { buffer, mimeType } = base64ToBuffer(base64);
 
+  const existingKey = getKeyFromUrl(existingUrl);
   const fileExt = mimeType.split("/")[1];
-  const fileName = `${uuidv4()}.${fileExt}`;
+  const fileName = existingKey || `${uuidv4()}.${fileExt}`;
 
   const command = new PutObjectCommand({
     Bucket: fileServerBucket,
@@ -44,8 +76,9 @@ const uploadBase64Image = async (base64: string) => {
 
   await s3.send(command);
 
+  const url = `${publicBaseUrl}/${fileName}`;
   return {
-    url: `${fileServerUrl}/${fileServerBucket}/${fileName}`,
+    url: existingKey ? `${url}?v=${Date.now()}` : url,
   };
 };
 
@@ -55,4 +88,4 @@ const uploadMultipleImages = async (base64Strings: string[]) => {
   return await Promise.all(uploadPromises);
 };
 
-export { uploadBase64Image, uploadMultipleImages };
+export { uploadBase64Image, uploadMultipleImages, getKeyFromUrl, s3, fileServerBucket };

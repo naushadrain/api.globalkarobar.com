@@ -11,7 +11,7 @@ import { createNotification } from './notification.controller';
 import constants from "../constants";
 import { OrganizationModel } from "../model/common/organization.model";
 import { setCache, getCache, deleteCache, deleteCacheByPattern } from "../utilities/redisHelper";
-import { uploadBase64Image, uploadMultipleImages } from "../utilities/rustfsHandler";
+import { uploadBase64Image, uploadMultipleImages, getKeyFromUrl } from "../utilities/rustfsHandler";
 const CACHE_TTL = 3600; // 1 hour cache
 
 const sendOfferNotificationToAllUsers = async ({
@@ -227,7 +227,7 @@ const productCategory = {
         let finalCoverImage = oldData.logo;
         if (logo) {
           if (logo.startsWith("data:")) {
-            const { url } = await uploadBase64Image(logo);
+            const { url } = await uploadBase64Image(logo, oldData.logo);
             finalCoverImage = url;
           } else {
             finalCoverImage = logo; // already URL
@@ -583,7 +583,7 @@ const productBrand = {
       let finalImage = oldData.logo;
         if (logo) {
           if (logo.startsWith("data:")) {
-            const { url } = await uploadBase64Image(logo);
+            const { url } = await uploadBase64Image(logo, oldData.logo);
             finalImage = url;
           } else {
             finalImage = logo; 
@@ -997,12 +997,27 @@ const product = {
     }
 
     if (updateData.images) {
+      // Files still used by images the client kept (sent back as URLs).
+      // These must never be overwritten.
+      const keptKeys = new Set(
+        (updateData.images || [])
+          .map((img: any) => getKeyFromUrl(img?.image))
+          .filter(Boolean)
+      );
+      const oldImages: any[] = oldData.images || [];
+
       const imagesList = await Promise.all(
-        (updateData.images || []).map(async (img: any) => {
+        (updateData.images || []).map(async (img: any, index: number) => {
           let uploadedImage = img.image;
 
           if (img.image && img.image.startsWith("data:")) {
-            const uploadRes = await uploadBase64Image(img.image);
+            // Replace the old image at the same position in place (same
+            // path) when that file isn't still used by another image.
+            const oldUrl = oldImages[index]?.image;
+            const oldKey = getKeyFromUrl(oldUrl);
+            const reuseUrl = oldKey && !keptKeys.has(oldKey) ? oldUrl : undefined;
+
+            const uploadRes = await uploadBase64Image(img.image, reuseUrl);
             uploadedImage = uploadRes?.url;
           }
 

@@ -9,8 +9,12 @@ import { configureMiddleware } from "../api/middleware/middleware";
 import { adminSeeder } from "../api/utilities/seeder";
 import swaggerRoutes from "../api/routes/swagger.routes";
 import {connectRedis} from "../config/redis"
+import fileProxy from "../api/utilities/fileProxy";
 const app = express();
 app.use(express.static("public"));
+// Image proxy for the private Wasabi bucket. Mounted before the global
+// middleware so it skips rate limits and helmet's same-origin CORP header.
+app.use("/api/v1/en/files", fileProxy);
 app.use(express.json({ limit: '100mb' }));
 const PORT = process.env.PORT || 8080;
 const server = http.createServer(app);
