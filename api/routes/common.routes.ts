@@ -342,7 +342,8 @@ router.get("/profile", authenticate, userController.getProfile);
  *                       type: object
  *                       properties:
  *                         user: { $ref: '#/components/schemas/User' }
- *                         tokens: { $ref: '#/components/schemas/Authentication' }
+ *                         token: { type: string, format: JWT }
+ *                         permissions: { type: object }
  *       401: { $ref: '#/components/responses/Unauthorized' }
  *       500: { $ref: '#/components/responses/InternalServerError' }
  */
@@ -421,17 +422,11 @@ router.post("/signup",  userController.register);
  *         content:
  *           application/json:
  *             schema:
- *               allOf:
- *                 - $ref: '#/components/schemas/Success'
- *                 - type: object
- *                   properties:
- *                     data:
- *                       type: object
- *                       properties:
- *                         user:
- *                           $ref: '#/components/schemas/User'
- *                         tokens:
- *                           $ref: '#/components/schemas/Authentication'
+ *               type: object
+ *               required: [success, message]
+ *               properties:
+ *                 success: { type: boolean, example: true }
+ *                 message: { type: string, example: Password changed successfully }
  *       400:
  *         description: Validation error or incorrect old password
  *         content:

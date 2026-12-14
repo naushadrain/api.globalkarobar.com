@@ -1,3 +1,4 @@
+import "../utils/nodeCompat";
 import express, { ErrorRequestHandler, Request, Response } from "express";
 import http from "http";
 import "dotenv/config";
